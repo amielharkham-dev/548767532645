@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Offline Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Assistant for Hebrew, Inter & Google Sans style) -->
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Marked.js for Markdown parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Assistant', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        gemini: {
+                            bg: '#131314',
+                            sidebar: '#1e1f20',
+                            sidebarHover: '#001b3d',
+                            inputBg: '#1e1f20',
+                            inputBorder: '#303132',
+                            textMuted: '#9e9e9e',
+                            blue: '#1a73e8',
+                            sparkleBlue: '#4b90ff',
+                            sparklePurple: '#ff7bf2',
+                            sparkleOrange: '#ff9052'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Assistant', 'Inter', sans-serif;
+            background-color: #131314;
+            color: #e3e3e3;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Style for Gemini Gradient Text */
+        .gemini-gradient {
+            background: linear-gradient(74deg, #4285f4 0, #9b72cb 9%, #d96570 20%, #d96570 24%, #9b72cb 35%, #4285f4 44%, #9b72cb 50%, #d96570 56%, #131314 75%, #131314 100%);
+            background-size: 400% 100%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: moveGradient 12s infinite linear;
+        }
+        @keyframes moveGradient {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 400% 50%; }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #131314;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3c4043;
+            border-radius: 99px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4f5357;
+        }
+        /* Markdown formatting styles like original Gemini */
+        .markdown-content p {
+            margin-bottom: 0.75rem;
+            line-height: 1.625;
+        }
+        .markdown-content ul, .markdown-content ol {
+            margin-right: 1.25rem;
+            margin-bottom: 0.75rem;
+            list-style-type: disc;
+        }
+        .markdown-content ol {
+            list-style-type: decimal;
+        }
+        .markdown-content li {
+            margin-bottom: 0.35rem;
+        }
+        .markdown-content strong {
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .markdown-content code {
+            background-color: #2d2f31;
+            padding: 0.15rem 0.35rem;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 0.85em;
+            color: #f8f8f2;
+        }
+        .markdown-content pre {
+            background-color: #1e1f20;
+            padding: 0.85rem;
+            border-radius: 12px;
+            overflow-x: auto;
+            margin-bottom: 0.75rem;
+            border: 1px solid #303132;
+        }
+        .markdown-content pre code {
+            background-color: transparent;
+            padding: 0;
+            color: #e3e3e3;
+        }
+        /* Shimmer Loading Animation */
+        .shimmer {
+            background: linear-gradient(90deg, #1e1f20 25%, #2d2f31 50%, #1e1f20 75%);
+            background-size: 200% 100%;
+            animation: loading-shimmer 1.5s infinite;
+        }
+        @keyframes loading-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen flex overflow-hidden select-none">
+
+    <!-- Notification system -->
+    <div id="notification" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#1e1f20] border border-[#303132] text-xs sm:text-sm text-[#e3e3e3] px-5 py-3 rounded-full shadow-2xl flex items-center gap-2.5 transition-all max-w-[90vw] text-center">
+        <span id="notification-icon" class="text-blue-400"></span>
+        <span id="notification-text"></span>
+    </div>
+
+    <!-- Custom Confirmation Modal for Clears (Avoids native confirm popup) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-gemini-sidebar border border-[#303132] max-w-sm w-full rounded-3xl p-5 space-y-5 shadow-2xl text-center">
+            <div class="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <div class="space-y-1.5">
+                <h3 class="text-base font-bold text-white">מחיקת היסטוריה</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">האם אתה בטוח שברצונך למחוק לצמיתות את כל היסטוריית השיחות השמורה במכשיר זה?</p>
+            </div>
+            <div class="flex gap-2.5 justify-center">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 bg-transparent hover:bg-[#2d2f31] text-xs text-slate-300 rounded-full transition-all border border-slate-700">ביטול</button>
+                <button onclick="executeClearHistory()" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-xs text-white font-bold rounded-full transition-all shadow-lg">מחק הכל</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Simulator Settings Modal (Replaced API modal) -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-gemini-sidebar border border-[#303132] max-w-md w-full rounded-3xl p-5 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-blue-400"></i> הגדרות סימולטור ה-AI
+                </h3>
+                <button onclick="toggleSettingsModal()" class="text-slate-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            
+            <p class="text-xs text-slate-300 leading-relaxed">
+                מצב ללא API מופעל! המערכת משתמשת כעת בסימולטור בינה מלאכותית מקומי שפועל ישירות בתוך הדפדפן שלך. מהיר, בטוח ואינו דורש שום חיבור לאינטרנט.
+            </p>
+
+            <div class="space-y-3.5">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">בחירת אופי לבינה המלאכותית:</label>
+                    <select id="ai-persona" class="w-full bg-[#131314] border border-[#303132] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer">
+                        <option value="general" selected>עוזר אישי חכם וכללי</option>
+                        <option value="scientist">מדען חלל וטבע סקרן</option>
+                        <option value="creative">מדריך ויועץ רעיונות יצירתי</option>
+                    </select>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">מהירות מענה של הסימולטור:</label>
+                    <select id="ai-speed" class="w-full bg-[#131314] border border-[#303132] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer">
+                        <option value="fast">מהיר מאוד (0.5 שניות)</option>
+                        <option value="normal" selected>טבעי (1.5 שניות - סימולציית חשיבה)</option>
+                        <option value="thoughtful">יסודי (3 שניות)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-2">
+                <button onclick="saveSettings()" class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-xs text-white font-bold rounded-full transition-all shadow-lg">שמירת שינויים</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SIDEBAR: Gemini style navigation -->
+    <aside id="sidebar" class="w-64 bg-gemini-sidebar flex flex-col justify-between shrink-0 transition-all duration-300 border-l border-[#303132] fixed lg:static inset-y-0 right-0 h-full max-lg:translate-x-full z-40 shadow-2xl lg:shadow-none">
+        
+        <!-- Upper Menu -->
+        <div class="p-3 space-y-4 overflow-hidden flex flex-col h-full">
+            <!-- Sidebar Toggle Header -->
+            <div class="flex items-center justify-between px-2 py-1 shrink-0">
+                <button onclick="toggleSidebar()" class="p-2.5 rounded-full hover:bg-[#2d2f31] text-slate-300 transition-colors">
+                    <i class="fa-solid fa-bars text-lg"></i>
+                </button>
+                <!-- Close button for mobile inside sidebar -->
+                <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-full hover:bg-[#2d2f31] text-slate-300">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- New Chat Button -->
+            <button onclick="clearChat(); if(window.innerWidth < 1024) toggleSidebar();" class="w-full flex items-center justify-center lg:justify-start gap-3 px-4 py-3 bg-[#1a1b1c] hover:bg-[#2d2f31] text-slate-300 rounded-full text-sm font-medium transition-all border border-[#303132]/60 shrink-0 min-h-[44px]">
+                <i class="fa-solid fa-plus text-base text-blue-400"></i>
+                <span class="sidebar-text">שיחה חדשה</span>
+            </button>
+
+            <!-- Recent Chats History -->
+            <div class="pt-2 flex-1 overflow-y-auto space-y-1">
+                <p class="sidebar-text text-[11px] font-bold text-slate-500 px-4 uppercase tracking-wider">אחרונים</p>
+                <div class="space-y-0.5" id="recent-chats-list">
+                    <!-- Dynamic chat log history will populate here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Lower Menu / Settings -->
+        <div class="p-3 border-t border-[#303132] space-y-1 shrink-0">
+            <button onclick="toggleSettingsModal()" class="w-full flex items-center gap-3 px-4 py-3 rounded-full text-blue-400 hover:bg-[#2d2f31] text-xs font-semibold cursor-pointer transition-colors text-right min-h-[44px]">
+                <i class="fa-solid fa-sliders text-base"></i>
+                <span class="sidebar-text">הגדרות סימולטור</span>
+            </button>
+            <div class="flex items-center gap-3 px-4 py-3 rounded-full text-slate-300 hover:bg-[#2d2f31] text-xs font-medium cursor-pointer transition-colors min-h-[44px]">
+                <i class="fa-regular fa-circle-question text-base text-slate-400"></i>
+                <span class="sidebar-text">עזרה ותמיכה</span>
+            </div>
+            <div onclick="openConfirmModal()" class="flex items-center gap-3 px-4 py-3 rounded-full text-slate-300 hover:bg-[#2d2f31] text-xs font-medium cursor-pointer transition-colors min-h-[44px]">
+                <i class="fa-solid fa-trash text-base text-slate-400"></i>
+                <span class="sidebar-text">ניקוי היסטוריה</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Side Menu Overlay (For small viewports) -->
+    <div id="sidebar-overlay" onclick="toggleSidebar()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-30 transition-opacity"></div>
+
+    <!-- MAIN CHAT CONTAINER -->
+    <div class="flex-1 flex flex-col min-w-0 bg-gemini-bg relative h-full">
+        
+        <!-- Header -->
+        <header class="h-14 px-4 flex items-center justify-between shrink-0 border-b border-[#303132]/20">
+            <div class="flex items-center gap-2">
+                <button onclick="toggleSidebar()" class="p-2.5 rounded-full hover:bg-[#2d2f31] text-slate-300 transition-colors">
+                    <i class="fa-solid fa-bars text-base sm:text-lg"></i>
+                </button>
+                <div class="flex items-center gap-1.5 cursor-pointer p-1">
+                    <span class="text-base sm:text-lg font-medium text-[#c4c7c5]">Gemini</span>
+                    <i class="fa-solid fa-chevron-down text-[9px] text-slate-400"></i>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- API Status indicator (Updated to reflect Offline Mode) -->
+                <div id="key-badge" class="flex items-center gap-1.5 text-[10px] sm:text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-1 rounded-full font-semibold">
+                    <i class="fa-solid fa-bolt-lightning text-[9px]"></i>
+                    <span class="max-sm:hidden">סימולטור אופליין (ללא API)</span>
+                    <span class="sm:hidden">אופליין</span>
+                </div>
+                <div class="w-8 h-8 rounded-full bg-blue-600 border border-slate-700 flex items-center justify-center font-bold text-xs text-white shrink-0">
+                    U
+                </div>
+            </div>
+        </header>
+
+        <!-- Chat Workspace / Messages List -->
+        <main class="flex-1 overflow-y-auto px-3 sm:px-6 py-4 scroll-smooth">
+            <div class="max-w-3xl mx-auto space-y-6" id="chat-scroller">
+                
+                <!-- Welcome State -->
+                <div id="welcome-screen" class="space-y-8 sm:space-y-12 py-6 sm:py-10">
+                    <div class="space-y-3 text-right">
+                        <h2 class="text-3xl sm:text-4xl md:text-5xl font-semibold leading-tight">
+                            <span class="gemini-gradient font-bold">היי, במה אוכל לעזור היום?</span>
+                        </h2>
+                    </div>
+
+                    <!-- Gemini Grid Cards Suggestion (Responsive 2x2 grid on mobile) -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                        <button onclick="useQuickQuestion('תכנן לי טיול של שלושה ימים בצפון הארץ')" class="p-3 sm:p-4 bg-gemini-sidebar hover:bg-[#2d2f31] rounded-2xl text-right transition-all group border border-transparent hover:border-[#3c4043] flex flex-col justify-between h-28 sm:h-36">
+                            <span class="text-[11px] sm:text-xs text-slate-200 group-hover:text-white leading-relaxed line-clamp-3">תכנן לי טיול של שלושה ימים בצפון</span>
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#131314] flex items-center justify-center text-slate-400 self-end shrink-0">
+                                <i class="fa-solid fa-compass text-[10px] sm:text-xs"></i>
+                            </div>
+                        </button>
+                        <button onclick="useQuickQuestion('תן לי רעיון מקורי למתנה עבור חבר קרוב שחוגג יום הולדת')" class="p-3 sm:p-4 bg-gemini-sidebar hover:bg-[#2d2f31] rounded-2xl text-right transition-all group border border-transparent hover:border-[#3c4043] flex flex-col justify-between h-28 sm:h-36">
+                            <span class="text-[11px] sm:text-xs text-slate-200 group-hover:text-white leading-relaxed line-clamp-3">רעיון מקורי למתנה ליום הולדת</span>
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#131314] flex items-center justify-center text-slate-400 self-end shrink-0">
+                                <i class="fa-solid fa-lightbulb text-[10px] sm:text-xs"></i>
+                            </div>
+                        </button>
+                        <button onclick="useQuickQuestion('עזור לי לכתוב ברכה מרגשת לחבר טוב')" class="p-3 sm:p-4 bg-gemini-sidebar hover:bg-[#2d2f31] rounded-2xl text-right transition-all group border border-transparent hover:border-[#3c4043] flex flex-col justify-between h-28 sm:h-36">
+                            <span class="text-[11px] sm:text-xs text-slate-200 group-hover:text-white leading-relaxed line-clamp-3">כתוב ברכה מרגשת לחבר טוב</span>
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#131314] flex items-center justify-center text-slate-400 self-end shrink-0">
+                                <i class="fa-solid fa-pen-fancy text-[10px] sm:text-xs"></i>
+                            </div>
+                        </button>
+                        <button onclick="useQuickQuestion('הסבר לי במילים פשוטות איך עובדת מערכת השמש שלנו')" class="p-3 sm:p-4 bg-gemini-sidebar hover:bg-[#2d2f31] rounded-2xl text-right transition-all group border border-transparent hover:border-[#3c4043] flex flex-col justify-between h-28 sm:h-36">
+                            <span class="text-[11px] sm:text-xs text-slate-200 group-hover:text-white leading-relaxed line-clamp-3">איך עובדת מערכת השמש שלנו?</span>
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#131314] flex items-center justify-center text-slate-400 self-end shrink-0">
+                                <i class="fa-solid fa-globe text-[10px] sm:text-xs"></i>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Chat Logs -->
+                <div id="messages-log" class="space-y-6"></div>
+
+                <!-- Custom Gemini Style Shimmer Loading -->
+                <div id="gemini-loading" class="hidden flex gap-3 sm:gap-4 text-right">
+                    <!-- Sparkle Icon Logo -->
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6 animate-pulse" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 2C12 2 12.8 7.2 16 10.4C19.2 13.6 24 14.4 24 14.4C24 14.4 18.8 15.2 15.6 18.4C12.4 21.6 12 26 12 26C12 26 11.2 20.8 8 17.6C4.8 14.4 0 13.6 0 13.6C0 13.6 5.2 12.8 8.4 9.6C11.6 6.4 12 2 12 2Z" fill="url(#sparkle-grad)" />
+                            <defs>
+                                <linearGradient id="sparkle-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#4b90ff" />
+                                    <stop offset="50%" stop-color="#ff7bf2" />
+                                    <stop offset="100%" stop-color="#ff9052" />
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                    <div class="flex-1 space-y-2.5 pt-1">
+                        <div class="shimmer h-3 w-1/4 rounded-md"></div>
+                        <div class="shimmer h-3 w-full rounded-md"></div>
+                        <div class="shimmer h-3 w-11/12 rounded-md"></div>
+                        <div class="shimmer h-3 w-4/5 rounded-md"></div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- INPUT FOOTER: Minimalist Gemini style -->
+        <footer class="p-3 sm:p-4 shrink-0 bg-gemini-bg border-t border-[#303132]/20">
+            <div class="max-w-3xl mx-auto space-y-3">
+                
+                <!-- Main Text Input Bubble -->
+                <form onsubmit="handleSubmit(event)" class="relative flex items-center bg-gemini-inputBg border border-gemini-inputBorder hover:border-[#3c4043] focus-within:border-slate-500 rounded-3xl transition-all px-3 py-1.5">
+                    <!-- Action attachments -->
+                    <div class="flex items-center gap-1 text-slate-300">
+                        <button type="button" onclick="triggerMockUpload()" class="p-2 rounded-full hover:bg-[#2d2f31] transition-colors min-h-[40px] min-w-[40px]" title="הוספת קובץ">
+                            <i class="fa-solid fa-plus text-sm sm:text-base"></i>
+                        </button>
+                        <button type="button" onclick="triggerMockUpload()" class="p-2 rounded-full hover:bg-[#2d2f31] transition-colors min-h-[40px] min-w-[40px]" title="העלאת תמונה">
+                            <i class="fa-regular fa-image text-sm sm:text-base"></i>
+                        </button>
+                    </div>
+
+                    <!-- Raw Textarea Input -->
+                    <textarea id="chat-input" rows="1" onkeydown="handleKeydown(event)" placeholder="שאל את ה-AI המקומי (פועל ללא API)..." class="flex-1 bg-transparent border-none outline-none resize-none mx-2 text-xs sm:text-sm text-white placeholder-gemini-textMuted leading-relaxed max-h-32 py-2 overflow-y-auto" style="height: 38px;"></textarea>
+                    
+                    <!-- Send/Microphone operations -->
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="triggerVoiceMock()" class="p-2 rounded-full hover:bg-[#2d2f31] text-slate-300 transition-colors min-h-[40px] min-w-[40px]" title="שימוש במיקרופון">
+                            <i class="fa-solid fa-microphone text-sm sm:text-base"></i>
+                        </button>
+                        <button type="submit" id="send-button" class="p-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-all shadow-lg hover:scale-105 min-h-[40px] min-w-[40px]">
+                            <i class="fa-solid fa-paper-plane text-xs transform rotate-180"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Small Disclaimers -->
+                <p class="text-[9px] sm:text-[11px] text-center text-gemini-textMuted leading-normal">
+                    סימולטור Gemini מקומי מותאם ומנוטר לשמירה על בטיחות מקסימלית ועובד 100% ללא תלות ברשת.
+                </p>
+
+            </div>
+        </footer>
+
+    </div>
+
+    <script>
+        let isSidebarCollapsed = false;
+        let chatHistory = [];
+        let currentPersona = "general";
+        let responseSpeed = "normal"; // normal, fast, thoughtful
+
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-button');
+        const messagesLog = document.getElementById('messages-log');
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const loadingElement = document.getElementById('gemini-loading');
+        const chatScroller = document.getElementById('chat-scroller');
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('sidebar-overlay');
+        const notification = document.getElementById('notification');
+        const notificationText = document.getElementById('notification-text');
+        const notificationIcon = document.getElementById('notification-icon');
+        const settingsModal = document.getElementById('settings-modal');
+        const aiPersonaSelect = document.getElementById('ai-persona');
+        const aiSpeedSelect = document.getElementById('ai-speed');
+        const recentChatsList = document.getElementById('recent-chats-list');
+        const confirmModal = document.getElementById('confirm-modal');
+
+        // מילון תשובות מקומיות חכמות המבוסס על מילים ונושאים נבחרים בעברית
+        const localKnowledgeBase = {
+            greetings: {
+                keywords: ["שלום", "היי", "אהלן", "בוקר טוב", "ערב טוב", "מה נשמע", "שלומך", "מי אתה"],
+                general: "שלום לך! אני סימולטור ה-AI המקומי שלך, המעוצב בהשראת Gemini. אני כאן כדי לעזור לך ללמוד, ליצור, לחשוב ולתכנן רעיונות בצורה בטוחה ומהנה לחלוטין. איך אוכל לסייע לך היום?",
+                scientist: "שלום חוקר צעיר! אני מדען ה-AI האישי שלך. אני נרגש לחקור איתך שאלות על חלל, פיזיקה, טבע וטכנולוגיה. איזה פלא נרצה לחקור יחד היום?",
+                creative: "היי! ברוך הבא למרחב היצירתי שלי. אני כאן כדי להעיר לחיים רעיונות חדשים, לעזור בכתיבה יוצרת, לתכנן הרפתקאות או למצוא מתנות מושלמות. מה ניצור היום?"
+            },
+            travel: {
+                keywords: ["טיול", "צפון", "מסלול", "יומיים", "שלושה ימים", "יומיים בצפון"],
+                general: `הנה תוכנית מובנית מדהימה ובטוחה לטיול של **שלושה ימים בצפון הארץ**:
+
+### 🌲 יום 1: מים וטבע בגליל העליון
+* **בוקר:** ביקור ב**שמורת טבע תל דן**. מסלול הליכה קל ומוצל לצד פלגי מים שוצפים, המותאם לכל המשפחה.
+* **צהריים:** פיקניק מסודר בחורשת טל, או ביקור קצר בנחל שניר (חצבני).
+* **אחר הצהריים:** נסיעה לתצפית פנורמית מדהימה על עמק החולה מ**מצפה גולני** (תל פאחר).
+* **ערב:** לינה באזור קריית שמונה או באחד מקיבוצי הגליל.
+
+### ⛰️ יום 2: הרפתקאות בגולן
+* **בוקר:** טיפוס קל אל **מבצר נמרוד** – מבצר עתיק ומרתק עם נוף עוצר נשימה לחרמון ולעמק החולה.
+* **צהריים:** מסלול רטוב חווייתי ב**נחל ג'ילבון** או ביקור בבריכת המשושים המפורסמת.
+* **אחר הצהריים:** סיור קטיף עצמי (בעונה) או תצפית מרתקת מ**הר בנטל** לעבר הגבול וסיור בבונקרים המשוחזרים.
+* **ערב:** ארוחת ערב רגועה בראש פינה הציורית.
+
+### 💦 יום 3: סובב כנרת ועמקים
+* **בוקר:** טיעול רגלי ב**נחל עמוד** – מסלול קריר ויפהפה בין בוסתנים עתיקים ומעיינות.
+* **צהריים:** רחצה ובילוי רגוע באחד מחופי הכנרת השקטים (כמו חוף חוקוק או גופרה).
+* **אחר הצהריים:** ביקור ב**סכר דגניה** ההיסטורי והבנת מערכת המים של ישראל.
+
+*טיפ בטיחות: יש להצטייד תמיד ב-3 ליטר מים לאדם, כובע, ונעלי הליכה סגורות ונוחות!*`,
+                scientist: "טיול בצפון הוא הזדמנות מדהימה לחקור את הגאולוגיה הייחודית של ארצנו! \n\n* **ביום הראשון** מומלץ לבקר ב**תל דן** ולראות כיצד נביעות שלג מומס מהחרמון יוצרות את מקורות הירדן.\n* **ביום השני** בגולן, כדאי לחקור את **בריכת המשושים** המציגה תופעה פיזיקלית מרהיבה של התקררות לבה בזלתית לצורת משושים גאומטריים מושלמים.\n* **ביום השלישי** מומלץ לבקר בסביבת **הכנרת** שהיא האגם המתוק הנמוך בעולם, וללמוד על המאזן האקולוגי שלה.",
+                creative: "הצפון הוא השראה טהורה! הנה רעיון למסלול יצירתי המשלב צילום, אמנות וטבע:\n\n1. **יום ראשון - סמטאות ואמנות:** התחילו בסיור ציורי ב**סמטאות צפת העתיקה**, בקרו ברובע האמנים והשתתפו בסדנת ניפוח זכוכית.\n2. **יום שני - מסתורין בטבע:** בקרו ב**מבצר נמרוד** ועשו 'מרוץ למטמון' קבוצתי בתוך המעברים הסודיים של המבצר.\n3. **יום שלישי - שקיעה וצבעים:** סיימו בפיקניק יצירתי בשקיעה ב**מצוק ארבל** מעל הכנרת, עם מחברות ציור או כתיבה."
+            },
+            gift: {
+                keywords: ["מתנה", "יומולדת", "יום הולדת", "רעיון למתנה", "חבר"],
+                general: `הנה כמה רעיונות מקוריים ונפלאים למתנה עבור חבר קרוב, המחולקים לפי תחומי עניין:
+
+1. **לחובב המוזיקה:** * **תקליט ויניל** של להקה אהובה (גם אם אין לו פטיפון, זהו פריט עיצובי מדהים לחדר).
+   * מנורת לילה בצורת קלטת רטרו בעיצוב אישי.
+
+2. **לחובב ההרפתקאות והספורט:**
+   * **ערכת קמפינג משודרגת** הכוללת ערסל ניילון קל משקל, פנס ראש איכותי ובקבוק תרמי שומר חום/קור.
+   * שובר לפעילות חווייתית משותפת (כמו קיר טיפוס, חדר בריחה או טיול אופניים).
+
+3. **לחובב היצירה והלמידה:**
+   * **משחק קופסה אסטרטגי** (כמו קטאן, כרטיס לנסיעה, או שם-קוד) המאפשר לבלות שעות יחד.
+   * ערכת יצירה עצמית (כמו הרכבת מודל עץ תלת-ממדי של מטוס או שעון).
+
+4. **אישי ומרגש (הכי מומלץ):**
+   * **קופסת זיכרונות:** קופסה מעוצבת ובה תמונות קטנות מרגעים מצחיקים שלכם יחד, בתוספת כרטיסי גירוד עם משימות משותפות שעליכם לבצע בחודשים הקרובים.`,
+                scientist: "מתנה מדעית וטכנולוגית מעולה לחבר סקרן:\n\n1. **מקרן כוכבים לחדר:** מקרן LED שמקרין את מפת השמיים והגלקסיות על התקרה.\n2. **מד לחץ אטמוספרי (ברומטר גלילאו):** כלי זכוכית אסתטי עם כדורים צבעוניים שעולים ויורדים לפי שינויי הלחץ.\n3. **משקפת שטח איכותית:** לחובב אסטרונומיה מתחיל או לצפייה בציפורים.",
+                creative: "מתנות בעלות ערך יצירתי ואישי בלתי נשכח:\n\n1. **ספר זיכרונות בהמשכים:** מחברת מעוצבת שבה כתבתם את 5 הדפים הראשונים עם זיכרונות משותפים, והשארתם לו להמשיך לכתוב.\n2. **ערכת 'פתחו כש...':** מעטפות סגורות המיועדות לרגעים שונים (למשל: 'פתח כשאתה עצוב', 'פתח כשאתה צריך השראה').\n3. **קולאז' דיגיטלי או סרטון אנימציה** קצר שיצרתם במיוחד עבורו."
+            },
+            greetings: {
+                keywords: ["ברכה", "לכתוב ברכה", "חבר טוב", "מרגשת"],
+                general: `הנה הצעה לברכה מרגשת, חמה וכנה לחבר טוב, שתוכל להתאים אישית:
+
+> **ל-[שם החבר] היקר,**
+> 
+> היום, כשאתה חוגג יום הולדת, רציתי לעצור לרגע ולהגיד לך תודה. 
+> תודה על כך שאתה חבר אמיתי – כזה שתמיד יודע להקשיב, להצחיק ברגעים הנכונים, ולהיות שם כשצריך.
+> 
+> אני מאחל לך שנה מלאה בהזדמנויות חדשות, בריאות, הצלחה בכל מה שתבחר לעשות, ושתמשיך לרדוף אחרי החלומות שלך ולהגשים אותם אחד אחד.
+> 
+> שיש לך תמיד סביבך אנשים שאוהבים ומעריכים אותך לפחות כמו שאני מעריך אותך.
+> 
+> **מזל טוב ענק!**
+> מהחבר שלך,
+> [השם שלך]`,
+                scientist: "> **ל-[שם החבר] היקר,**\n> \n> כמו כוכב יציב בשמי הלילה שמנחה את דרכם של הנוודים, כך החברות שלך היא עוגן יציב ומאיר בחיים שלי. \n> ביום המיוחד הזה אני מאחל לך כוח משיכה חזק שימשוך אליך רק אושר והצלחות, ואנרגיה בלתי נגמרת כמו של השמש הצעירה. \n> יום הולדת שמח ומלא בגילויים מרתקים!\n> באהבה, [השם שלך]",
+                creative: "> **ל-[שם החבר] היקר שלי,**\n> \n> אם החיים היו קנבס גדול, החברות איתך הייתה הצבע הכי בהיר, יפה ומטורף בציור! \n> תודה על רגעים של צחוק חסר מעצורים, רעיונות משותפים שנולדו מתוך שיחות אל תוך הלילה, וההשראה שאתה מביא איתך לכל מקום. \n> מאחל לך שנה של יצירה, צבעים עזים והמון הרפתקאות חדשות.\n> מזל טוב ענק! \n> [השם שלך]"
+            },
+            solarsystem: {
+                keywords: ["שמש", "מערכת השמש", "חלל", "כוכבי לכת"],
+                general: `מערכת השמש שלנו היא מקום מרתק להפליא! הנה הסבר פשוט ובהיר על המבנה שלה:
+
+1. **השמש:** מרכז המערכת. היא כוכב עצום וחם (ליבת השמש מגיעה ל-15 מיליון מעלות צלזיוס!) המורכב בעיקר ממימן והליום, וכוח המשיכה העצום שלה מחזיק את כל המערכת יחד.
+2. **כוכבי הלכת הסלעיים (הקרובים לשמש):**
+   * **כוכב חמה (מרקורי):** הקטן והקרוב ביותר לשמש.
+   * **נוגה (ונוס):** כוכב הלכת החם ביותר בגלל אפקט חממה קיצוני באטמוספירה שלו.
+   * **כדור הארץ:** הבית שלנו – המקום היחיד המוכר ביקום שמקיים חיים ומים נוזליים.
+   * **מאדים (מרס):** 'כוכב הלכת האדום', עשיר בתחמוצות ברזל ובעל הר געש הגדול ביותר במערכת השמש (האולימפוס מונס).
+3. **ענקי הגזים (הרחוקים מהשמש):**
+   * **צדק (ג'ופיטר):** כוכב הלכת הגדול ביותר, מפורסם ב'כתם האדום הגדול' שהוא סופה עצומה המשתוללת מאות שנים.
+   * **שבתאי (סאטורן):** ידוע במערכת הטבעות המרהיבה והרחבה שלו העשויה מקרח ואבק.
+   * **אורנוס ונפטון:** ענקי קרח קפואים וכחלחלים הנמצאים בקצה המערכת.`,
+                scientist: `מבחינה אסטרופיזיקלית, מערכת השמש שלנו נוצרה לפני כ-4.6 מיליארד שנים מקריסה של ענן מולקולרי ענק. 
+
+* **דינמיקת כוח הכבידה:** השמש מרכזת כ-99.86% מכל המסה של מערכת השמש, מה שמסביר מדוע כל שאר גרמי השמים מקיפים אותה במסלולים אליפטיים (לפי חוקי קפלר).
+* **חגורת האסטרואידים:** מפרידה בין כוכבי הלכת הסלעיים לענקי הגזים, ומכילה מיליוני גופים סלעיים קטנים שלא הצליחו להתגבש לכוכב לכת עקב הפרעות הכבידה החזקות של צדק.`,
+                creative: "תאר לעצמך שמערכת השמש שלנו היא בעצם תזמורת קוסמית עצומה:\n\n* **השמש** היא המנצחת הגדולה, שמחלקת חום ואור לכל הנגנים.\n* **כדור הארץ** מנגן את מנגינת החיים העשירה והעדינה.\n* **שבתאי** חובש כובע טבעות חגיגי ומרהיב ורוקד ברקע.\n* וכולם נעים יחד בקצב מדויק במרחב האינסופי של הגלקסיה שלנו, שביל החלב."
+            },
+            distance: {
+                keywords: ["מרחק", "ירח", "כדור הארץ לירח", "קילומטר"],
+                general: "המרחק הממוצע בין **כדור הארץ לירח** הוא בערך **384,400 קילומטרים**.\n\nכדי להבין כמה המרחק הזה גדול: \n* אם הייתם יכולים לנסוע לירח במכונית במהירות קבועה של 100 קמ\"ש בלי לעצור, הנסיעה הייתה לוקחת לכם כ-160 ימים!\n* המרחק הזה כל כך גדול, שאפשר להכניס ברווח שבין כדור הארץ לירח את כל שאר כוכבי הלכת במערכת השמש שלנו כשהם צמודים זה לזה!",
+                scientist: "מבחינה מדעית, המרחק הממוצע בין מרכז כדור הארץ למרכז הירח הוא **384,400 ק\"מ**. \n\n* **מסלול אליפטי:** מכיוון שמסלול הירח אינו מעגל מושלם, המרחק משתנה בין נקודת ה**פריגיאה** (הקרובה ביותר - כ-363,300 ק\"מ) לנקודת ה**אפוגיאה** (הרחוקה ביותר - כ-405,500 ק\"מ).\n* **מדידת לייזר מדויקת:** כיום מדענים מודדים מרחק זה בדיוק של מילימטרים על ידי שיגור קרני לייזר לעבר רפלקטורים (מראות מיוחדות) שהושארו על הירח במשימות אפולו.",
+                creative: "המרחק לירח הוא תזכורת נפלאה לכך שחלומות רחוקים נמצאים בהישג יד.\nאם נמתח חוט דמיוני מכאן לירח, נוכל ללפף אותו סביב קו המשווה של כדור הארץ כמעט 10 פעמים! הירח נראה קרוב ומלטף בלילה, אך הוא שומר על מרחק מלכותי של 384,400 ק\"מ."
+            },
+            distance: {
+                keywords: ["מרחק", "ירח", "כדור הארץ לירח", "קילומטר"],
+                general: "המרחק הממוצע בין **כדור הארץ לירח** הוא בערך **384,400 קילומטרים**.\n\nכדי להבין כמה המרחק הזה גדול: \n* אם הייתם יכולים לנסוע לירח במכונית במהירות קבועה של 100 קמ\"ש בלי לעצור, הנסיעה הייתה לוקחת לכם כ-160 ימים!\n* המרחק הזה כל כך גדול, שאפשר להכניס ברווח שבין כדור הארץ לירח את כל שאר כוכבי הלכת במערכת השמש שלנו כשהם צמודים זה לזה!",
+                scientist: "מבחינה מדעית, המרחק הממוצע בין מרכז כדור הארץ למרכז הירח הוא **384,400 ק\"מ**. \n\n* **מסלול אליפטי:** מכיוון שמסלול הירח אינו מעגל מושלם, המרחק משתנה בין נקודת ה**פריגיאה** (הקרובה ביותר - כ-363,300 ק\"מ) לנקודת ה**אפוגיאה** (הרחוקה ביותר - כ-405,500 ק\"מ).\n* **מדידת לייזר מדויקת:** כיום מדענים מודדים מרחק זה בדיוק של מילימטרים על ידי שיגור קרני לייזר לעבר רפלקטורים (מראות מיוחדות) שהושארו על הירח במשימות אפולו.",
+                creative: "המרחק לירח הוא תזכורת נפלאה לכך שחלומות רחוקים נמצאים בהישג יד.\nאם נמתח חוט דמיוני מכאן לירח, נוכל ללפף אותו סביב קו המשווה של כדור הארץ כמעט 10 פעמים! הירח נראה קרוב ומלטף בלילה, אך הוא שומר על מרחק מלכותי של 384,400 ק\"מ."
+            },
+            news: {
+                keywords: ["חדשות", "טכנולוגיה", "מדע", "פיתוח", "חדש במדע"],
+                general: `הנה כמה מהחדשות המרתקות והפיתוחים החיוביים האחרונים בעולם הטכנולוגיה והמדע:
+
+1. **אנרגיה ירוקה ונקייה:** חוקרים ברחבי העולם הגיעו ליעילות שיא חדשה בתאים סולאריים גמישים, המאפשרים להפיק חשמל יעיל גם מחלונות בתים ומבגדים.
+2. **חקר החלל העמוק:** טלסקופ החלל 'ג'יימס ווב' ממשיך לשלוח תמונות חסרות תקדים של גלקסיות קדומות שנוצרו מיד לאחר המפץ הגדול, ומסייע למדענים להבין כיצד היקום שלנו התפתח.
+3. **ביולוגיה ורפואה:** פותחו טיפולים גנטיים חדשניים המאפשרים לתקן פגמים מולדים בראייה אצל ילדים, ובכך להשיב להם את הראייה בצורה בטוחה ומהירה.
+4. **רובוטיקה חכמה:** רובוטים קטנים וגמישים דמויי דגים פותחו במטרה לנקות חלקיקי מיקרו-פלסטיק ממעמקי האוקיינוסים מבלי לפגוע בדגה או באלמוגים.`,
+                scientist: "סקירה מדעית עדכנית בתחומי הפיזיקה והאסטרונומיה:\n\n* **הדמיית חורים שחונים:** פרויקטים בינלאומיים הצליחו למפות שדות מגנטיים מסביב לחורים שחורים סופר-מסיביים, מה שמספק הוכחות פיזיקליות לתורת היחסות הכללית של איינשטיין.\n* **מחשוב קוונטי:** חברות מובילות השיגו פריצות דרך בתיקון שגיאות קוונטיות, מה שמקרב אותנו לייצור מחשבים קוונטיים מסחריים היכולים לפתור חישובים מורכבים בשניות.",
+                creative: "פיתוחים יצירתיים המשלבים טכנולוגיה ואמנות:\n\n1. **בדים חכמים משני צבעים:** מעצבי אופנה ומהנדסים יצרו בגדים שמשנים את צבעם ודפוסיהם בהתאם לטמפרטורת הגוף ומצב הרוח של הלובש.\n2. **מוזיקה מבוססת צמחים:** מכשירים חדשים מסוגלים לתרגם את האותות החשמליים הזעירים של עלי הצמח ליצירות מוזיקליות מרגיעות ומרהיבות."
+            }
+        };
+
+        window.onload = function() {
+            // טעינת הגדרות סימולטור שמורות מהדפדפן
+            const savedPersona = localStorage.getItem('gemini_offline_persona');
+            if (savedPersona) {
+                currentPersona = savedPersona;
+                aiPersonaSelect.value = savedPersona;
+            }
+            const savedSpeed = localStorage.getItem('gemini_offline_speed');
+            if (savedSpeed) {
+                responseSpeed = savedSpeed;
+                aiSpeedSelect.value = savedSpeed;
+            }
+            
+            // טעינת היסטוריית השיחות מ-localStorage
+            const savedHistory = localStorage.getItem('gemini_chat_history');
+            if (savedHistory) {
+                try {
+                    chatHistory = JSON.parse(savedHistory);
+                } catch(e) {
+                    chatHistory = [];
+                }
+            }
+            
+            renderRecentChats();
+        };
+
+        function toggleSettingsModal() {
+            settingsModal.classList.toggle('hidden');
+            if (!settingsModal.classList.contains('hidden')) {
+                aiPersonaSelect.value = currentPersona;
+                aiSpeedSelect.value = responseSpeed;
+            }
+        }
+
+        function saveSettings() {
+            currentPersona = aiPersonaSelect.value;
+            responseSpeed = aiSpeedSelect.value;
+            localStorage.setItem('gemini_offline_persona', currentPersona);
+            localStorage.setItem('gemini_offline_speed', responseSpeed);
+            toggleSettingsModal();
+            showToast("הגדרות הסימולטור עודכנו בהצלחה!", "success");
+        }
+
+        function openConfirmModal() {
+            confirmModal.classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            confirmModal.classList.add('hidden');
+        }
+
+        function executeClearHistory() {
+            chatHistory = [];
+            localStorage.removeItem('gemini_chat_history');
+            renderRecentChats();
+            clearChat();
+            closeConfirmModal();
+            showToast("היסטוריית השיחות נמחקה.", "info");
+        }
+
+        // שינוי גובה דינמי לתיבת הטקסט
+        chatInput.addEventListener('input', function() {
+            this.style.height = '38px';
+            const newHeight = Math.min(this.scrollHeight, 128);
+            this.style.height = newHeight + 'px';
+        });
+
+        function handleKeydown(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmit(e);
+            }
+        }
+
+        function triggerMockUpload() {
+            showToast("העלאת קבצים ותמונות במצב אופליין תהיה זמינה בגרסה הבאה!", "info");
+        }
+
+        function triggerVoiceMock() {
+            showToast("הזנת קול זמינה בגרסת האונליין בלבד.", "info");
+        }
+
+        function showToast(message, type = "info") {
+            notificationText.textContent = message;
+            if (type === "info") {
+                notificationIcon.className = "fa-solid fa-circle-info text-blue-400";
+            } else if (type === "error") {
+                notificationIcon.className = "fa-solid fa-circle-exclamation text-red-500";
+            } else {
+                notificationIcon.className = "fa-solid fa-circle-check text-emerald-400";
+            }
+            notification.classList.remove('hidden');
+            setTimeout(() => {
+                notification.classList.add('hidden');
+            }, 3500);
+        }
+
+        function toggleSidebar() {
+            const isMobile = window.innerWidth < 1024;
+            if (isMobile) {
+                sidebar.classList.toggle('max-lg:translate-x-full');
+                overlay.classList.toggle('hidden');
+            } else {
+                isSidebarCollapsed = !isSidebarCollapsed;
+                if (isSidebarCollapsed) {
+                    sidebar.classList.add('lg:w-16');
+                    sidebar.classList.remove('lg:w-64');
+                    document.querySelectorAll('.sidebar-text').forEach(el => el.classList.add('hidden'));
+                } else {
+                    sidebar.classList.remove('lg:w-16');
+                    sidebar.classList.add('lg:w-64');
+                    document.querySelectorAll('.sidebar-text').forEach(el => el.classList.remove('hidden'));
+                }
+            }
+        }
+
+        function useQuickQuestion(text) {
+            chatInput.value = text;
+            chatInput.dispatchEvent(new Event('input'));
+            handleSubmit(new Event('submit'));
+            // Close mobile sidebar if clicked a quick suggestion from inside history (if they overlap)
+            if (window.innerWidth < 1024 && !sidebar.classList.contains('max-lg:translate-x-full')) {
+                toggleSidebar();
+            }
+        }
+
+        function clearChat() {
+            messagesLog.innerHTML = "";
+            welcomeScreen.classList.remove('hidden');
+            showToast("שיחה חדשה אותחלה.", "success");
+        }
+
+        function saveChatToHistory(question, reply) {
+            const chatItem = {
+                id: Date.now(),
+                title: question.length > 20 ? question.substring(0, 20) + '...' : question,
+                question: question,
+                reply: reply
+            };
+            chatHistory.unshift(chatItem);
+            if (chatHistory.length > 10) chatHistory.pop(); // שמירת 10 שיחות אחרונות בלבד
+            localStorage.setItem('gemini_chat_history', JSON.stringify(chatHistory));
+            renderRecentChats();
+        }
+
+        function renderRecentChats() {
+            recentChatsList.innerHTML = "";
+            if (chatHistory.length === 0) {
+                recentChatsList.innerHTML = `
+                    <p class="sidebar-text text-slate-500 px-4 py-2 text-[11px]">אין שיחות אחרונות</p>
+                `;
+                return;
+            }
+            
+            chatHistory.forEach(chat => {
+                const btn = document.createElement('button');
+                btn.className = "w-full flex items-center gap-3 px-4 py-3 rounded-full text-slate-300 hover:bg-[#2d2f31] text-xs text-right transition-colors truncate min-h-[44px]";
+                btn.onclick = () => {
+                    loadChatFromHistory(chat.id);
+                    if (window.innerWidth < 1024) toggleSidebar();
+                };
+                btn.innerHTML = `
+                    <i class="fa-regular fa-message text-slate-400 shrink-0"></i>
+                    <span class="sidebar-text truncate">${chat.title}</span>
+                `;
+                recentChatsList.appendChild(btn);
+            });
+        }
+
+        function loadChatFromHistory(id) {
+            const chat = chatHistory.find(c => c.id === id);
+            if (!chat) return;
+            
+            welcomeScreen.classList.add('hidden');
+            messagesLog.innerHTML = "";
+            
+            appendMessage(chat.question, 'user');
+            appendMessage(chat.reply, 'ai');
+            
+            showToast("השיחה נטענה מההיסטוריה", "success");
+        }
+
+        // מנוע מקומי של תשובות AI מותאמות אישית
+        function generateLocalAIResponse(query) {
+            const lowerQuery = query.toLowerCase();
+            
+            // בדיקת התאמות מילים במילון הידע
+            for (const sectionKey in localKnowledgeBase) {
+                const section = localKnowledgeBase[sectionKey];
+                const matches = section.keywords.some(keyword => lowerQuery.includes(keyword));
+                if (matches) {
+                    return section[currentPersona] || section.general;
+                }
+            }
+
+            // יצירת תשובה חצי-דינמית, מעניינת, חינוכית ובטוחה לחלוטין לחברים מתחת לגיל 18
+            const generalFallbackResponses = [
+                `זו שאלה ממש מעניינת וחשובה! במצב אופליין (ללא חיבור ל-API), אני מעבד את המידע ישירות על המכשיר שלך. 
+
+נשמע שאתה חוקר נושא מרתק שקשור ל: **"${query}"**. 
+
+כדי לסייע לך בצורה הכי טובה, הנה כמה טיפים שימושיים לחקירה עצמית של הנושא:
+1. **מצא מקורות מידע מהימנים:** מומלץ לקרוא באנציקלופדיות דיגיטליות בטוחות לצעירים או באתרים חינוכיים מוכרים.
+2. **פרק את השאלה לתתי-נושאים:** שאל את עצמך 'איך זה עובד?', 'מתי זה התגלה?' ו-'למה זה משפיע עלינו?'.
+3. **שתף חברים או משפחה:** לפעמים שיחה קצרה על הנושא מעלה רעיונות מדהימים.
+
+אם תרצה, תוכל לשאול אותי שאלות מובנות אחרות כמו:
+* *"הסבר לי איך עובדת מערכת השמש"*
+* *"תן לי רעיון מקורי למתנה עבור חבר"*
+* *"תכנן לי טיול של שלושה ימים בצפון"*
+* *"מה המרחק בין כדור הארץ לירח?"*`,
+                
+                `איזו מחשבה יפה! השאלה שלך על **"${query}"** מראה על סקרנות רבה ויצירתיות.
+
+בתור סימולטור ה-AI המקומי שלך, אני מעודד אותך להמשיך לחקור ולגלות דברים חדשים בטבע, במדע ובאמנות. 
+
+הנה נקודה למחשבה: כל גילוי גדול בהיסטוריה האנושית התחיל משאלה פשוטה ומסקרנות דומה לשלך. 
+
+אתה מוזמן לשאול אותי שאלות נוספות על חלל, טיולים, כתיבת ברכות או רעיונות למתנות, ואשמח לענות לך מיד ובאופן מפורט!`
+            ];
+
+            const scientistFallbackResponses = [
+                `שאלה מדעית מרתקת לגבי **"${query}"**! 
+
+במדע, כל חקירה מתחילה במיפוי העובדות והתבוננות אובייקטיבית בנתונים. כדי להבין את הנושא לעומק, מומלץ לבצע את השלבים הבאים:
+1. **ניסוח השערה מדעית:** מה לדעתך קורה שם ומדוע?
+2. **איסוף נתונים וניסוי:** חפש מחקרים מדעיים שבדקו את התופעה הזו בסביבה מבוקרת.
+3. **הסקת מסקנות:** האם הממצאים תומכים בהשערה שלך?
+
+אם מעניין אותך לחקור נושאי חלל, פיזיקה או מערכות טבעיות, נסה לשאול אותי:
+* *"איך עובדת מערכת השמש שלנו?"*
+* *"מה המרחק בין כדור הארץ לירח?"*
+* *"מהן החדשות האחרונות במדע וטכנולוגיה?"*`
+            ];
+
+            const creativeFallbackResponses = [
+                `איזה כיוון חשיבה יצירתי יוצא מן הכלל בנושא **"${query}"**!
+
+כדי להפוך את הרעיון הזה למשהו מוחשי ומלהיב, הנה 3 דרכים יצירתיות לפתח אותו:
+1. **סרטט סקיצה או מפת חשיבה:** צייר את הרעיונות שלך על דף נייר עם המון צבעים וקשרים ביניהם.
+2. **כתוב סיפור קצר או שיר:** נסה לתאר את הנושא דרך עיניים של דמות דמיונית.
+3. **בנה דגם או מודל פיזי:** השתמש בחומרים שיש בבית כדי ליצור אב-טיפוס מדליק.
+
+אני כאן כדי לעזור לך לעורר השראה! נסה לשאול אותי שאלות כמו:
+* *"עזור לי לכתוב ברכה מרגשת לחבר"*
+* *"תן לי רעיון מקורי למתנה"*
+* *"תכנן לי טיול של שלושה ימים בצפון"*`
+            ];
+
+            // בחירת תגובה לפי האישיות הפעילה
+            if (currentPersona === "scientist") {
+                return scientistFallbackResponses[0];
+            } else if (currentPersona === "creative") {
+                return creativeFallbackResponses[0];
+            } else {
+                // עוזר כללי - בחירה רנדומלית מתוך רשימת הכלליים
+                const randomIndex = Math.floor(Math.random() * generalFallbackResponses.length);
+                return generalFallbackResponses[randomIndex];
+            }
+        }
+
+        async function handleSubmit(e) {
+            if (e) e.preventDefault();
+            
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            welcomeScreen.classList.add('hidden');
+            appendMessage(message, 'user');
+
+            chatInput.value = '';
+            chatInput.style.height = '38px';
+
+            loadingElement.classList.remove('hidden');
+            chatScroller.parentElement.scrollTop = chatScroller.parentElement.scrollHeight;
+
+            // חישוב זמן הסימולציה לפי ההגדרות
+            let delayMs = 1500; // ברירת מחדל
+            if (responseSpeed === "fast") {
+                delayMs = 500;
+            } else if (responseSpeed === "thoughtful") {
+                delayMs = 3000;
+            }
+
+            // סימולציית מענה מקומי מושהה כדי לתת תחושת שיחה אמיתית
+            setTimeout(() => {
+                try {
+                    const reply = generateLocalAIResponse(message);
+                    appendMessage(reply, 'ai');
+                    
+                    // שמירה להיסטוריית הדפדפן
+                    saveChatToHistory(message, reply);
+
+                } catch (error) {
+                    appendMessage(`אירעה שגיאה בסימולטור המקומי: **${error.message}**`, 'error');
+                    showToast("שגיאה מקומית", "error");
+                } finally {
+                    loadingElement.classList.add('hidden');
+                    chatScroller.parentElement.scrollTop = chatScroller.parentElement.scrollHeight;
+                }
+            }, delayMs);
+        }
+
+        function appendMessage(text, sender) {
+            const container = document.createElement('div');
+            container.className = "flex gap-3 sm:gap-4 text-right transition-all animate-fade-in";
+
+            let avatarHtml = '';
+            let contentStyle = 'text-[#e3e3e3]';
+
+            if (sender === 'user') {
+                avatarHtml = `
+                    <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-md">
+                        U
+                    </div>
+                `;
+                contentStyle = 'text-white bg-[#2d2f31]/40 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl max-w-[85%] border border-[#303132]/30';
+            } else if (sender === 'error') {
+                avatarHtml = `
+                    <div class="w-8 h-8 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-triangle-exclamation text-xs"></i>
+                    </div>
+                `;
+                contentStyle = 'text-red-400 bg-red-950/20 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl max-w-[85%] border border-red-900/30';
+            } else {
+                avatarHtml = `
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 2C12 2 12.8 7.2 16 10.4C19.2 13.6 24 14.4 24 14.4C24 14.4 18.8 15.2 15.6 18.4C12.4 21.6 12 26 12 26C12 26 11.2 20.8 8 17.6C4.8 14.4 0 13.6 0 13.6C0 13.6 5.2 12.8 8.4 9.6C11.6 6.4 12 2 12 2Z" fill="url(#avatar-grad)" />
+                            <defs>
+                                <linearGradient id="avatar-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#4b90ff" />
+                                    <stop offset="50%" stop-color="#ff7bf2" />
+                                    <stop offset="100%" stop-color="#ff9052" />
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                `;
+                contentStyle = 'text-[#e3e3e3] flex-1 min-w-0';
+            }
+
+            // יצירת תוכן ה-HTML של ההודעה עם תמיכה במארקדאון
+            const parsedText = marked.parse ? marked.parse(text) : text;
+
+            container.innerHTML = `
+                ${avatarHtml}
+                <div class="${contentStyle}">
+                    <div class="markdown-content text-xs sm:text-sm prose prose-invert max-w-none">
+                        ${parsedText}
+                    </div>
+                </div>
+            `;
+
+            messagesLog.appendChild(container);
+            chatScroller.parentElement.scrollTop = chatScroller.parentElement.scrollHeight;
+        }
+    </script>
+</body>
+</html>
